@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icons';
 const GROUPS = [
   [null, [
     ['/dashboard', 'Ringkasan', 'grid'],
+    ['/dashboard/analitik', 'Analitik', 'star'],
   ]],
   ['Anggota', [
     ['/dashboard/anggota', 'Anggota', 'users'],
@@ -31,6 +32,7 @@ const GROUPS = [
   ]],
   ['Keuangan', [
     ['/dashboard/kas', 'Uang Kas', 'wallet'],
+    ['/dashboard/laporan', 'Laporan & Export', 'upload'],
   ]],
   ['Sistem', [
     ['/dashboard/carousel', 'Carousel', 'grid'],

@@ -6,6 +6,7 @@ import {
 } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
 import { Spinner, ErrorBox } from '@/components/ui';
+import { ListSkeleton } from '@/components/async';
 import { Icon } from '@/components/Icons';
 import { DIVISIONS, fmtIDR, fmtDate, divisionLabel } from '@/lib/constants';
 
@@ -56,8 +57,6 @@ export default function KasPage() {
   if (divs.length === 0) {
     return <ErrorBox>Kamu belum ditetapkan sebagai bendahara divisi mana pun. Hubungi admin.</ErrorBox>;
   }
-  if (err) return <ErrorBox>{err}</ErrorBox>;
-  if (!ov) return <Spinner />;
 
   const TABS = [
     ['ringkasan', 'Ringkasan', 'grid'],
@@ -72,6 +71,18 @@ export default function KasPage() {
     <div className="space-y-6">
       <SummaryStrip onPick={setDivision} />
       <DivisionBar divs={divs} division={division} onChange={setDivision} />
+      {err && <ErrorBox>{err}</ErrorBox>}
+      {!ov ? (
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-3 gap-4">
+            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse lg:col-span-1" />
+            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
+            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
+          </div>
+          <ListSkeleton rows={4} />
+        </div>
+      ) : (
+      <>
       {/* Hero saldo + mini */}
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="rounded-2xl p-6 text-white shadow-soft relative overflow-hidden lg:col-span-1"
@@ -107,6 +118,8 @@ export default function KasPage() {
       {tab === 'laporan' && <LaporanTab division={division} tx={tx} />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'pengaturan' && <PengaturanTab canAdmin={me.canAdmin} division={division} />}
+      </>
+      )}
     </div>
   );
 }

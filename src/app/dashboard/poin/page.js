@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox } from '@/components/ui';
+import { ErrorBox } from '@/components/ui';
+import { ListSkeleton } from '@/components/async';
 import { Icon } from '@/components/Icons';
 import { divisionLabel, fmtDate } from '@/lib/constants';
 import Select from '@/components/Select';
@@ -34,9 +35,6 @@ export default function PoinPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  if (err) return <ErrorBox>{err}</ErrorBox>;
-  if (!members) return <Spinner />;
-
   const pending = claims.filter((c) => c.status === 'pending').length;
 
   return (
@@ -51,11 +49,17 @@ export default function PoinPage() {
         ))}
       </div>
 
-      {tab === 'beri' && <BeriPoin members={members} onDone={load} />}
-      {tab === 'anggota' && <PoinAnggota members={members} target={target} />}
-      {tab === 'klaim' && <KlaimTab claims={claims} org={org} templates={templates} signatures={signatures} onDone={load} />}
-      {tab === 'template' && <TemplateTab templates={templates} signatures={signatures} onDone={load} />}
-      {tab === 'target' && <TargetTab target={target} org={org} onDone={load} />}
+      {err && <ErrorBox>{err}</ErrorBox>}
+
+      {!members ? <ListSkeleton rows={5} /> : (
+        <>
+          {tab === 'beri' && <BeriPoin members={members} onDone={load} />}
+          {tab === 'anggota' && <PoinAnggota members={members} target={target} />}
+          {tab === 'klaim' && <KlaimTab claims={claims} org={org} templates={templates} signatures={signatures} onDone={load} />}
+          {tab === 'template' && <TemplateTab templates={templates} signatures={signatures} onDone={load} />}
+          {tab === 'target' && <TargetTab target={target} org={org} onDone={load} />}
+        </>
+      )}
     </div>
   );
 }
