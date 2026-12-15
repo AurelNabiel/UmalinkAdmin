@@ -1,5 +1,85 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+/**
+ * Modal yang selalu di tengah viewport & bisa discroll sendiri bila kontennya
+ * panjang. Dirender lewat portal ke <body> supaya tidak terpengaruh ancestor
+ * yang punya `transform` (mis. animasi fade-up pada <main>) yang membuat
+ * `position: fixed` menempel ke halaman, bukan ke layar.
+ */
+export function Modal({ onClose, children, maxWidth = 'max-w-sm' }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden'; // kunci scroll latar
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  if (!mounted) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-black/40 overflow-y-auto overscroll-contain" onClick={onClose}>
+      <div className="min-h-full flex items-start sm:items-center justify-center p-4">
+        <div
+          className={`bg-white rounded-2xl shadow-soft w-full ${maxWidth} p-6 animate-fade-up my-auto`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Pagination ringkas dengan jendela nomor halaman + elipsis. */
+export function Pagination({ page, pageCount, onPage, className = '' }) {
+  if (!pageCount || pageCount <= 1) return null;
+  const win = [];
+  const push = (n) => { if (!win.includes(n) && n >= 1 && n <= pageCount) win.push(n); };
+  push(1); push(2);
+  for (let n = page - 1; n <= page + 1; n++) push(n);
+  push(pageCount - 1); push(pageCount);
+  win.sort((a, b) => a - b);
+
+  const items = [];
+  let prev = 0;
+  for (const n of win) {
+    if (n - prev > 1) items.push(`gap-${n}`);
+    items.push(n);
+    prev = n;
+  }
+
+  const base = 'min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-semibold border transition';
+  return (
+    <div className={`flex items-center justify-center flex-wrap gap-1.5 ${className}`}>
+      <button onClick={() => onPage(page - 1)} disabled={page <= 1}
+        className={`${base} bg-white border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white`}>‹</button>
+      {items.map((it) =>
+        typeof it === 'string'
+          ? <span key={it} className="px-1 text-slate-400">…</span>
+          : (
+            <button key={it} onClick={() => onPage(it)}
+              className={`${base} ${it === page
+                ? 'bg-brand text-white border-brand'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+              {it}
+            </button>
+          )
+      )}
+      <button onClick={() => onPage(page + 1)} disabled={page >= pageCount}
+        className={`${base} bg-white border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white`}>›</button>
+    </div>
+  );
+}
+
 // Blok skeleton tunggal.
 export function Skeleton({ className = '' }) {
   return <div className={`skeleton ${className}`} />;

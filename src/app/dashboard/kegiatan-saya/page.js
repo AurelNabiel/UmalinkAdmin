@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox } from '@/components/ui';
+import { Spinner, ErrorBox, Modal } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { divisionLabel } from '@/lib/constants';
 
@@ -53,7 +53,7 @@ export default function KegiatanSayaPage() {
     <div className="space-y-5 max-w-3xl">
       {groups.up.length > 0 && (
         <Section title="Akan datang">
-          {groups.up.map((a) => <ActCard key={a.id} a={a} />)}
+          {groups.up.map((a) => <ActCard key={a.id} a={a} canLeave />)}
         </Section>
       )}
       {groups.past.length > 0 && (
@@ -74,8 +74,10 @@ function Section({ title, children }) {
   );
 }
 
-function ActCard({ a }) {
+function ActCard({ a, canLeave = false }) {
   const t = timeInfo(a);
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
   return (
     <div className="card p-4 flex items-center gap-4">
       <div className="w-11 h-11 rounded-xl bg-brand-light grid place-items-center shrink-0">
@@ -88,7 +90,78 @@ function ActCard({ a }) {
         </div>
         {a.description && <div className="text-xs text-slate-500 mt-0.5 truncate">{a.description}</div>}
       </div>
-      <span className="badge shrink-0" style={{ background: t.color + '1a', color: t.color }}>{t.label}</span>
+      <div className="flex flex-col items-end gap-1.5 shrink-0">
+        <span className="badge" style={{ background: t.color + '1a', color: t.color }}>{t.label}</span>
+        {canLeave && (
+          done
+            ? <span className="text-[11px] text-green-600 font-semibold">Izin diajukan ✓</span>
+            : <button onClick={() => setOpen(true)}
+                className="text-[11px] font-semibold text-brand hover:underline">Ajukan izin</button>
+        )}
+      </div>
+      {open && (
+        <LeaveModal
+          activity={a}
+          onClose={() => setOpen(false)}
+          onDone={() => { setDone(true); setOpen(false); }}
+        />
+      )}
     </div>
+  );
+}
+
+const KINDS = [['izin', 'Izin'], ['sakit', 'Sakit']];
+
+function LeaveModal({ activity, onClose, onDone }) {
+  const [kind, setKind] = useState('izin');
+  const [reason, setReason] = useState('');
+  const [proof, setProof] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function submit() {
+    if (!reason.trim()) { setErr('Alasan wajib diisi.'); return; }
+    setBusy(true); setErr('');
+    const { error } = await supabase.rpc('request_leave', {
+      p_activity_id: activity.id,
+      p_kind: kind,
+      p_reason: reason.trim(),
+      p_proof_url: proof.trim() || null,
+    });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    onDone();
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="font-bold text-lg">Ajukan Izin</div>
+      <div className="text-sm text-slate-500 mt-0.5 mb-4">{activity.title}</div>
+
+      <label className="text-sm font-medium">Jenis</label>
+      <div className="flex gap-2 mt-1 mb-3">
+        {KINDS.map(([k, l]) => (
+          <button key={k} onClick={() => setKind(k)}
+            className={`flex-1 py-2 rounded-xl text-sm font-semibold border transition
+              ${kind === k ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      <label className="text-sm font-medium">Alasan</label>
+      <textarea className="input mt-1 mb-3 resize-none" rows={3}
+        value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Tuliskan alasan…" />
+
+      <label className="text-sm font-medium">Link bukti <span className="text-slate-400 font-normal">(opsional)</span></label>
+      <input className="input mt-1 mb-4" value={proof} onChange={(e) => setProof(e.target.value)}
+        placeholder="https://… (foto surat sakit, dll.)" />
+
+      {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+      <div className="flex gap-2">
+        <button onClick={onClose} className="btn-ghost flex-1">Batal</button>
+        <button onClick={submit} disabled={busy} className="btn-brand flex-1">{busy ? 'Mengirim…' : 'Kirim'}</button>
+      </div>
+    </Modal>
   );
 }

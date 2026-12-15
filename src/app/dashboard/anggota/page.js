@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox } from '@/components/ui';
+import { Spinner, ErrorBox, Modal, Pagination } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { ROLES, DIVISIONS, divisionLabel } from '@/lib/constants';
 import Select from '@/components/Select';
@@ -24,6 +24,7 @@ export default function AnggotaPage() {
   const [fDiv, setFDiv] = useState('__any');
   const [view, setView] = useState('grid');
   const [edit, setEdit] = useState(null);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     try { const v = localStorage.getItem('umalink_anggota_view'); if (v) setView(v); } catch {}
@@ -58,6 +59,18 @@ export default function AnggotaPage() {
       return true;
     });
   }, [rows, q, fRole, fDiv]);
+
+  // Pagination (klien) — ukuran halaman menyesuaikan tampilan.
+  const pageSize = view === 'grid' ? 12 : 15;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // Reset ke halaman 1 saat filter/pencarian/tampilan berubah.
+  useEffect(() => { setPage(1); }, [q, fRole, fDiv, view]);
+  // Jaga agar halaman tidak melebihi jumlah halaman (mis. setelah hapus).
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  const paged = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize],
+  );
 
   function exportCSV() {
     const head = ['Nama', 'Email', 'NIM', 'Role', 'Divisi', 'Jabatan', 'Telepon'];
@@ -166,7 +179,7 @@ export default function AnggotaPage() {
         <div className="card p-8 text-center text-slate-400">Tidak ada yang cocok.</div>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {filtered.map((m) => <MemberCard key={m.id} m={m} onClick={() => setEdit(m)} />)}
+          {paged.map((m) => <MemberCard key={m.id} m={m} onClick={() => setEdit(m)} />)}
         </div>
       ) : (
         <div className="card p-5 overflow-x-auto">
@@ -177,7 +190,7 @@ export default function AnggotaPage() {
               <th className="py-2.5 pr-3">Divisi</th><th></th>
             </tr></thead>
             <tbody>
-              {filtered.map((m) => (
+              {paged.map((m) => (
                 <tr key={m.id} className="border-b border-slate-50 hover:bg-slate-50">
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-2.5">
@@ -197,12 +210,25 @@ export default function AnggotaPage() {
         </div>
       )}
 
+      {filtered.length > pageSize && (
+        <div className="space-y-2">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} />
+          <div className="text-center text-xs text-slate-400">
+            Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} dari {filtered.length}
+          </div>
+        </div>
+      )}
+
       {edit && (
         <EditModal
           m={edit}
           onClose={() => setEdit(null)}
           onSaved={(upd) => {
             setRows((rs) => rs.map((x) => (x.id === upd.id ? { ...x, ...upd } : x)));
+            setEdit(null);
+          }}
+          onDeleted={(id) => {
+            setRows((rs) => rs.filter((x) => x.id !== id));
             setEdit(null);
           }}
         />
@@ -244,11 +270,12 @@ function MemberCard({ m, onClick }) {
   );
 }
 
-function EditModal({ m, onClose, onSaved }) {
+function EditModal({ m, onClose, onSaved, onDeleted }) {
   const [nim, setNim] = useState(m.nim || '');
   const [role, setRole] = useState(m.role);
   const [division, setDivision] = useState(m.division || '');
   const [busy, setBusy] = useState(false);
+  const [del, setDel] = useState(false); // konfirmasi hapus
   const [err, setErr] = useState('');
 
   async function save() {
@@ -261,30 +288,63 @@ function EditModal({ m, onClose, onSaved }) {
     onSaved({ id: m.id, nim: nim.trim(), role, division: division || null });
   }
 
+  async function remove() {
+    setBusy(true); setErr('');
+    const { error } = await supabase.rpc('admin_delete_member', { p_id: m.id });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    onDeleted(m.id);
+  }
+
   return (
-    <div className="fixed inset-0 z-40 bg-black/40 grid place-items-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-soft w-full max-w-sm p-6 animate-fade-up" onClick={(e) => e.stopPropagation()}>
-        <div className="flex flex-col items-center text-center mb-4">
-          <Avatar m={m} size={72} />
-          <div className="font-bold text-lg mt-3">{m.full_name || 'Tanpa nama'}</div>
-          {m.email && <div className="text-xs text-slate-400">{m.email}</div>}
-        </div>
-
-        <label className="text-sm font-medium">NIM</label>
-        <input className="input mt-1 mb-3" value={nim} onChange={(e) => setNim(e.target.value)} placeholder="NIM" />
-
-        <label className="text-sm font-medium">Role</label>
-        <div className="mt-1 mb-3"><Select value={role} onChange={setRole} options={ROLES.map((r) => [r, r])} /></div>
-
-        <label className="text-sm font-medium">Divisi</label>
-        <div className="mt-1 mb-4"><Select value={division} onChange={setDivision} options={DIVISIONS} /></div>
-
-        {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
-        <div className="flex gap-2">
-          <button onClick={onClose} className="btn-ghost flex-1">Batal</button>
-          <button onClick={save} disabled={busy} className="btn-brand flex-1">{busy ? 'Menyimpan…' : 'Simpan'}</button>
-        </div>
+    <Modal onClose={onClose}>
+      <div className="flex flex-col items-center text-center mb-4">
+        <Avatar m={m} size={72} />
+        <div className="font-bold text-lg mt-3">{m.full_name || 'Tanpa nama'}</div>
+        {m.email && <div className="text-xs text-slate-400">{m.email}</div>}
       </div>
-    </div>
+
+      {del ? (
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-full bg-red-50 grid place-items-center mx-auto mb-3">
+            <Icon.trash width={22} height={22} color="#dc2626" />
+          </div>
+          <p className="font-semibold">Hapus anggota ini?</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Akun <b>{m.full_name || 'ini'}</b> akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
+          </p>
+          {err && <p className="text-sm text-red-600 mt-2">{err}</p>}
+          <div className="flex gap-2 mt-4">
+            <button onClick={() => { setDel(false); setErr(''); }} disabled={busy} className="btn-ghost flex-1">Batal</button>
+            <button onClick={remove} disabled={busy}
+              className="flex-1 rounded-xl px-4 py-2.5 font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition">
+              {busy ? 'Menghapus…' : 'Ya, hapus'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <label className="text-sm font-medium">NIM</label>
+          <input className="input mt-1 mb-3" value={nim} onChange={(e) => setNim(e.target.value)} placeholder="NIM" />
+
+          <label className="text-sm font-medium">Role</label>
+          <div className="mt-1 mb-3"><Select value={role} onChange={setRole} options={ROLES.map((r) => [r, r])} /></div>
+
+          <label className="text-sm font-medium">Divisi</label>
+          <div className="mt-1 mb-4"><Select value={division} onChange={setDivision} options={DIVISIONS} /></div>
+
+          {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+          <div className="flex gap-2">
+            <button onClick={onClose} className="btn-ghost flex-1">Batal</button>
+            <button onClick={save} disabled={busy} className="btn-brand flex-1">{busy ? 'Menyimpan…' : 'Simpan'}</button>
+          </div>
+          <button onClick={() => { setDel(true); setErr(''); }} disabled={busy}
+            className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 transition">
+            <Icon.trash width={16} height={16} />
+            Hapus anggota
+          </button>
+        </>
+      )}
+    </Modal>
   );
 }
