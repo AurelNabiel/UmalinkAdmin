@@ -1,14 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox, StatusBadge } from '@/components/ui';
+import { Spinner, ErrorBox, StatusBadge, Pagination } from '@/components/ui';
 import { fmtDate } from '@/lib/constants';
 
 export default function PenukaranPage() {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   async function load() {
     const { data, error } = await supabase.rpc('admin_list_redemptions');
@@ -25,16 +28,29 @@ export default function PenukaranPage() {
     load();
   }
 
+  const base = rows || [];
+  const counts = {
+    all: base.length,
+    pending: base.filter((r) => r.status === 'pending').length,
+    approved: base.filter((r) => r.status === 'approved').length,
+    rejected: base.filter((r) => r.status === 'rejected').length,
+  };
+  const filtered = useMemo(() => {
+    let list = filter === 'all' ? base : base.filter((r) => r.status === filter);
+    const s = q.trim().toLowerCase();
+    if (s) list = list.filter((r) =>
+      [r.full_name, r.nim, r.reward_name].some((v) => (v || '').toLowerCase().includes(s)));
+    return list;
+  }, [rows, filter, q]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  useEffect(() => { setPage(1); }, [filter, q]);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page]);
+
   if (err) return <ErrorBox>{err}</ErrorBox>;
   if (!rows) return <Spinner />;
 
-  const counts = {
-    all: rows.length,
-    pending: rows.filter((r) => r.status === 'pending').length,
-    approved: rows.filter((r) => r.status === 'approved').length,
-    rejected: rows.filter((r) => r.status === 'rejected').length,
-  };
-  const shown = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
+  const shown = paged;
 
   return (
     <div className="space-y-4">
@@ -46,6 +62,8 @@ export default function PenukaranPage() {
             {l} <span className="opacity-70">({counts[k]})</span>
           </button>
         ))}
+        <input className="input max-w-xs ml-auto" placeholder="Cari anggota / merch…"
+          value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       <div className="card p-5 overflow-x-auto">
@@ -82,6 +100,10 @@ export default function PenukaranPage() {
           </tbody>
         </table>
       </div>
+
+      {filtered.length > pageSize && (
+        <Pagination page={page} pageCount={pageCount} onPage={setPage} />
+      )}
     </div>
   );
 }

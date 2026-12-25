@@ -112,3 +112,40 @@ function escapeHtml(v) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+// Unduh PDF asli (satu klik) via jsPDF + autotable. Impor dinamis agar hanya
+// dimuat saat dipakai & aman untuk SSR. Perlu: npm i jspdf jspdf-autotable
+export async function downloadPDF(title, rows, columns, meta = '') {
+  const cols = columns && columns.length ? columns : deriveColumns(rows);
+  const [{ jsPDF }, autoMod] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  const autoTable = autoMod.default || autoMod;
+
+  const doc = new jsPDF({ orientation: cols.length > 5 ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+  const now = new Date().toLocaleString('id-ID', {
+    day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  doc.setFontSize(14); doc.setTextColor(30, 41, 59);
+  doc.text(String(title), 40, 40);
+  doc.setFontSize(9); doc.setTextColor(120, 120, 120);
+  doc.text(`Umalink · Dicetak ${now}${meta ? ' · ' + meta : ''} · ${rows ? rows.length : 0} baris`, 40, 56);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [cols.map((c) => c.label ?? prettyLabel(c.key))],
+    body: (rows || []).map((r) => cols.map((c) => {
+      const raw = r[c.key];
+      return String(c.format ? c.format(raw, r) : autoFormat(c.key, raw));
+    })),
+    styles: { fontSize: 8, cellPadding: 4, overflow: 'linebreak' },
+    headStyles: { fillColor: [91, 95, 239], textColor: 255 },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    margin: { left: 40, right: 40 },
+  });
+
+  const base = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  doc.save(`${base || 'laporan'}.pdf`);
+}

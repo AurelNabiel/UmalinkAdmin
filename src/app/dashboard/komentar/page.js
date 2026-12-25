@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAsync, AsyncBlock, ListSkeleton } from '@/components/async';
+import { Pagination } from '@/components/ui';
 import { fmtDate } from '@/lib/constants';
 
 export default function KomentarPage() {
@@ -36,6 +37,10 @@ export default function KomentarPage() {
 
 function Thread({ activityId }) {
   const thread = useAsync(() => supabase.rpc('comments_list', { p_activity_id: activityId }), [activityId]);
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  useEffect(() => { setPage(1); }, [q, activityId]);
 
   async function del(id) {
     if (!confirm('Hapus komentar ini?')) return;
@@ -46,13 +51,24 @@ function Thread({ activityId }) {
 
   return (
     <AsyncBlock state={thread} skeleton={<ListSkeleton rows={3} />}>
-      {(rows) =>
-        rows.length === 0 ? (
+      {(rows) => {
+        const s = q.trim().toLowerCase();
+        const filtered = s
+          ? rows.filter((c) => [c.body, c.full_name].some((v) => (v || '').toLowerCase().includes(s)))
+          : rows;
+        const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+        const safePage = Math.min(page, pageCount);
+        const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+        return rows.length === 0 ? (
           <div className="card p-8 text-center text-slate-400">Belum ada komentar pada kegiatan ini.</div>
         ) : (
           <div className="space-y-3">
-            <div className="text-sm text-slate-400">{rows.length} komentar</div>
-            {rows.map((c) => (
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="text-sm text-slate-400">{filtered.length} komentar{s ? ` (dari ${rows.length})` : ''}</div>
+              <input className="input max-w-xs ml-auto" placeholder="Cari komentar / nama…"
+                value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            {paged.map((c) => (
               <div key={c.id} className="card p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-full grid place-items-center text-white font-bold shrink-0"
                      style={{ background: 'linear-gradient(135deg,#5B5FEF,#22D3EE)' }}>
@@ -71,9 +87,12 @@ function Thread({ activityId }) {
                 </button>
               </div>
             ))}
+            {filtered.length > pageSize && (
+              <Pagination page={safePage} pageCount={pageCount} onPage={setPage} className="pt-1" />
+            )}
           </div>
-        )
-      }
+        );
+      }}
     </AsyncBlock>
   );
 }

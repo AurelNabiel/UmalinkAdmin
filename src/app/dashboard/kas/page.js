@@ -5,8 +5,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox } from '@/components/ui';
-import { ListSkeleton } from '@/components/async';
+import { Spinner, ErrorBox, Pagination } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { DIVISIONS, fmtIDR, fmtDate, divisionLabel } from '@/lib/constants';
 
@@ -57,6 +56,8 @@ export default function KasPage() {
   if (divs.length === 0) {
     return <ErrorBox>Kamu belum ditetapkan sebagai bendahara divisi mana pun. Hubungi admin.</ErrorBox>;
   }
+  if (err) return <ErrorBox>{err}</ErrorBox>;
+  if (!ov) return <Spinner />;
 
   const TABS = [
     ['ringkasan', 'Ringkasan', 'grid'],
@@ -71,18 +72,6 @@ export default function KasPage() {
     <div className="space-y-6">
       <SummaryStrip onPick={setDivision} />
       <DivisionBar divs={divs} division={division} onChange={setDivision} />
-      {err && <ErrorBox>{err}</ErrorBox>}
-      {!ov ? (
-        <div className="space-y-6">
-          <div className="grid lg:grid-cols-3 gap-4">
-            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse lg:col-span-1" />
-            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
-            <div className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
-          </div>
-          <ListSkeleton rows={4} />
-        </div>
-      ) : (
-      <>
       {/* Hero saldo + mini */}
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="rounded-2xl p-6 text-white shadow-soft relative overflow-hidden lg:col-span-1"
@@ -118,8 +107,6 @@ export default function KasPage() {
       {tab === 'laporan' && <LaporanTab division={division} tx={tx} />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'pengaturan' && <PengaturanTab canAdmin={me.canAdmin} division={division} />}
-      </>
-      )}
     </div>
   );
 }
@@ -292,6 +279,7 @@ function IuranTab({ division, onChanged }) {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
+  const [billPage, setBillPage] = useState(1);
 
   const loadPeriods = useCallback(async () => {
     const { data } = await supabase.rpc('cash_list_periods', { p_division: division });
@@ -329,6 +317,12 @@ function IuranTab({ division, onChanged }) {
 
   const shown = (bills || []).filter((b) =>
     `${b.full_name || ''} ${b.nim || ''}`.toLowerCase().includes(q.toLowerCase()));
+
+  const billPageSize = 12;
+  const billPageCount = Math.max(1, Math.ceil(shown.length / billPageSize));
+  useEffect(() => { setBillPage(1); }, [q, sel]);
+  useEffect(() => { if (billPage > billPageCount) setBillPage(billPageCount); }, [billPage, billPageCount]);
+  const billsPaged = shown.slice((billPage - 1) * billPageSize, billPage * billPageSize);
 
   return (
     <div className="grid lg:grid-cols-3 gap-6">
@@ -381,8 +375,11 @@ function IuranTab({ division, onChanged }) {
                 <span className="badge bg-slate-100 text-slate-500">Bebas {bills.filter((b) => b.status === 'bebas').length}</span>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
-                {shown.map((b) => <BillCard key={b.id} b={b} onDone={() => { loadBills(sel); loadPeriods(); onChanged(); }} />)}
+                {billsPaged.map((b) => <BillCard key={b.id} b={b} onDone={() => { loadBills(sel); loadPeriods(); onChanged(); }} />)}
               </div>
+              {shown.length > billPageSize && (
+                <Pagination page={billPage} pageCount={billPageCount} onPage={setBillPage} className="mt-4" />
+              )}
             </>
           )}
         </div>
@@ -451,6 +448,18 @@ function BillCard({ b, onDone }) {
 /* ====================== TRANSAKSI ====================== */
 function TransaksiTab({ division, tx, onChanged }) {
   const [f, setF] = useState({ type: 'keluar', amount: '', category: '', note: '', proof: '' });
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+  const filtered = (tx || []).filter((t) => {
+    const s = q.trim().toLowerCase();
+    if (!s) return true;
+    return [t.category, t.note].some((v) => (v || '').toLowerCase().includes(s));
+  });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  useEffect(() => { setPage(1); }, [q]);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  const txPaged = filtered.slice((page - 1) * pageSize, page * pageSize);
   async function add() {
     const amt = parseInt(f.amount, 10);
     if (!amt || amt <= 0) { alert('Nominal harus > 0'); return; }
@@ -486,14 +495,19 @@ function TransaksiTab({ division, tx, onChanged }) {
         </div>
       </div>
       <div className="card p-5 lg:col-span-2 overflow-x-auto">
-        <h3 className="font-semibold mb-3">Buku Kas</h3>
-        {tx.length === 0 ? <p className="text-sm text-slate-400">Belum ada transaksi.</p> : (
+        <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+          <h3 className="font-semibold">Buku Kas</h3>
+          <input className="input max-w-[200px]" placeholder="Cari kategori / catatan…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {tx.length === 0 ? <p className="text-sm text-slate-400">Belum ada transaksi.</p> : filtered.length === 0 ? (
+          <p className="text-sm text-slate-400">Tidak ada transaksi cocok pencarian.</p>
+        ) : (
           <table className="w-full text-sm">
             <thead><tr className="text-left text-slate-400 border-b border-slate-100">
               <th className="py-2 pr-3">Tanggal</th><th className="py-2 pr-3">Keterangan</th><th className="py-2 pr-3 text-right">Nominal</th><th></th>
             </tr></thead>
             <tbody>
-              {tx.map((t) => (
+              {txPaged.map((t) => (
                 <tr key={t.id} className="border-b border-slate-50">
                   <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{fmtDate(t.created_at)}</td>
                   <td className="py-2 pr-3">
@@ -507,6 +521,9 @@ function TransaksiTab({ division, tx, onChanged }) {
               ))}
             </tbody>
           </table>
+        )}
+        {filtered.length > pageSize && (
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} className="mt-4" />
         )}
       </div>
     </div>

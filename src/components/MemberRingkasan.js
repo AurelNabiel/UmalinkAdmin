@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabaseClient';
 import { Spinner, ErrorBox } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { fmtIDR, fmtDate } from '@/lib/constants';
+import { useMe } from '@/lib/me';
+import CashDivisionPanel from '@/components/CashDivisionPanel';
 
 const BILL = {
   lunas: { label: 'Lunas', color: '#22C55E', bg: '#DCFCE7' },
@@ -14,6 +16,8 @@ const BILL = {
 };
 
 export default function MemberRingkasan() {
+  const me = useMe();
+  const isTreasurer = me?.isTreasurer === true;
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
 
@@ -75,6 +79,9 @@ export default function MemberRingkasan() {
           )}
         </div>
       </div>
+
+      {/* Kas divisi — hanya untuk bendahara (ter-scope RLS ke divisinya) */}
+      {isTreasurer && <CashDivisionPanel title="Kas Divisi Saya" />}
 
       {/* Keaktifan ringkas */}
       <div className="card p-5">

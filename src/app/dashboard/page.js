@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner, ErrorBox } from '@/components/ui';
+import { Spinner, ErrorBox, Pagination } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { divisionLabel, fmtIDR } from '@/lib/constants';
 import ActivityQrModal from '@/components/ActivityQrModal';
@@ -11,20 +11,36 @@ import RosterModal from '@/components/RosterModal';
 import ActivityDetailModal from '@/components/ActivityDetailModal';
 import CalendarMini, { dateKey } from '@/components/CalendarMini';
 import MemberRingkasan from '@/components/MemberRingkasan';
+import CashDivisionPanel from '@/components/CashDivisionPanel';
+import { useMe } from '@/lib/me';
+import { Tabs } from '@/components/Tabs';
+import AnalitikPage from './analitik/page';
+import LaporanPage from './laporan/page';
 
 export default function RingkasanPage() {
-  const [role, setRole] = useState(undefined);
+  const meCtx = useMe();
+  const [fetched, setFetched] = useState(undefined);
   useEffect(() => {
+    if (meCtx?.role) return; // role efektif sudah tersedia dari layout (ikut pratinjau)
     (async () => {
       const { data } = await supabase.auth.getUser();
       const uid = data.user?.id;
-      if (!uid) { setRole('anggota'); return; }
+      if (!uid) { setFetched('anggota'); return; }
       const { data: p } = await supabase.from('profiles').select('role').eq('id', uid).maybeSingle();
-      setRole(p?.role || 'anggota');
+      setFetched(p?.role || 'anggota');
     })();
-  }, []);
+  }, [meCtx?.role]);
+  const role = meCtx?.role ?? fetched;
   if (role === undefined) return <Spinner />;
-  if (role === 'admin' || role === 'superadmin') return <AdminRingkasan />;
+  if (role === 'admin' || role === 'superadmin') {
+    return (
+      <Tabs tabs={[
+        { key: 'ringkasan', label: 'Ringkasan', render: () => <AdminRingkasan /> },
+        { key: 'analitik', label: 'Analitik', render: () => <AnalitikPage /> },
+        { key: 'laporan', label: 'Laporan', render: () => <LaporanPage /> },
+      ]} />
+    );
+  }
   return <MemberRingkasan />;
 }
 
@@ -53,6 +69,7 @@ function AdminRingkasan() {
   const [detail, setDetail] = useState(null);
   const [qr, setQr] = useState(null);
   const [roster, setRoster] = useState(null);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     (async () => {
@@ -90,6 +107,12 @@ function AdminRingkasan() {
     return { total: (acts || []).length, live, up };
   }, [acts]);
 
+  const pageSize = view === 'grid' ? 6 : 8;
+  const pageCount = Math.max(1, Math.ceil(shown.length / pageSize));
+  useEffect(() => { setPage(1); }, [selDate, view]);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  const paged = useMemo(() => shown.slice((page - 1) * pageSize, page * pageSize), [shown, page, pageSize]);
+
   if (err) return <ErrorBox>{err}</ErrorBox>;
   if (!acts) return <Spinner />;
 
@@ -126,11 +149,11 @@ function AdminRingkasan() {
           </div>
         ) : view === 'grid' ? (
           <div className="grid sm:grid-cols-2 gap-5">
-            {shown.map((a, i) => <MiniCard key={a.id} a={a} i={i} onClick={() => setDetail(a)} />)}
+            {paged.map((a, i) => <MiniCard key={a.id} a={a} i={i} onClick={() => setDetail(a)} />)}
           </div>
         ) : (
           <div className="space-y-3">
-            {shown.map((a) => (
+            {paged.map((a) => (
               <button key={a.id} onClick={() => setDetail(a)} className="card p-4 w-full flex items-center gap-4 text-left hover:shadow-md transition">
                 <div className="w-11 h-11 rounded-xl bg-brand-light grid place-items-center shrink-0"><Icon.calendar width={20} height={20} color="#5B5FEF" /></div>
                 <div className="min-w-0 flex-1">
@@ -141,6 +164,10 @@ function AdminRingkasan() {
               </button>
             ))}
           </div>
+        )}
+
+        {shown.length > pageSize && (
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} />
         )}
       </div>
 
@@ -158,7 +185,10 @@ function AdminRingkasan() {
                style={{ background: 'linear-gradient(135deg,#5B5FEF,#7C4DFF,#22D3EE)' }}>
             <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/15" />
             <div className="text-xs text-white/80 relative">Saldo Kas</div>
-            <div className="text-2xl font-extrabold relative mt-1">{cash ? fmtIDR(cash.saldo) : '-'}</div>
+            <div className="text-2xl font-extrabold relative mt-1">
+              {cash ? fmtIDR(cash.saldo ?? cash.total ?? cash.balance ?? 0)
+                    : <span className="text-base font-semibold">Belum ada data kas</span>}
+            </div>
             {cash && (
               <div className="flex gap-2 mt-3 relative">
                 <div className="flex-1 rounded-lg bg-white/15 px-3 py-1.5">
@@ -171,6 +201,11 @@ function AdminRingkasan() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Saldo kas per divisi (superadmin: semua; bendahara: divisinya) */}
+          <div className="mt-4">
+            <CashDivisionPanel />
           </div>
         </div>
 
@@ -238,8 +273,16 @@ function MiniCard({ a, i, onClick }) {
         <span className="text-xs text-slate-500">{t.label}</span>
       </div>
       <div className="font-bold text-lg mt-3">{a.title}</div>
-      <div className="text-sm text-slate-500 mt-1 line-clamp-2">{a.description || 'Tidak ada deskripsi'}</div>
+      <div className="text-xs font-medium text-slate-500 mt-1">{fmtTgl(a.start_time)}</div>
+      {a.description && <div className="text-sm text-slate-500 mt-1 line-clamp-2">{a.description}</div>}
       <div className="text-xs text-slate-400 mt-3">Ketuk untuk detail & absen</div>
     </button>
   );
+}
+
+function fmtTgl(s) {
+  if (!s) return '';
+  return new Date(s).toLocaleString('id-ID', {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
 }

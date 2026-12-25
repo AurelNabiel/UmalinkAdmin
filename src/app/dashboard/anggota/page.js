@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { Spinner, ErrorBox, Modal, Pagination } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { ROLES, DIVISIONS, divisionLabel } from '@/lib/constants';
 import Select from '@/components/Select';
+import { useMe } from '@/lib/me';
 
 const ROLE_COLOR = {
   superadmin: '#7C4DFF', admin: '#5B5FEF', petugas: '#F59E0B', anggota: '#64748b',
@@ -166,6 +168,10 @@ export default function AnggotaPage() {
             </div>
             <button onClick={exportCSV} className="btn-ghost py-2">CSV</button>
             <button onClick={printTable} className="btn-brand py-2">Cetak / PDF</button>
+            <Link href="/dashboard/bulk"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border border-brand text-brand hover:bg-brand/5 transition">
+              <Icon.upload width={16} height={16} /> Import Anggota
+            </Link>
           </div>
         </div>
         {noEmail && (
@@ -271,6 +277,7 @@ function MemberCard({ m, onClick }) {
 }
 
 function EditModal({ m, onClose, onSaved, onDeleted }) {
+  const canSuper = useMe()?.canSuper === true; // hapus anggota khusus superadmin
   const [nim, setNim] = useState(m.nim || '');
   const [role, setRole] = useState(m.role);
   const [division, setDivision] = useState(m.division || '');
@@ -338,11 +345,13 @@ function EditModal({ m, onClose, onSaved, onDeleted }) {
             <button onClick={onClose} className="btn-ghost flex-1">Batal</button>
             <button onClick={save} disabled={busy} className="btn-brand flex-1">{busy ? 'Menyimpan…' : 'Simpan'}</button>
           </div>
-          <button onClick={() => { setDel(true); setErr(''); }} disabled={busy}
-            className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 transition">
-            <Icon.trash width={16} height={16} />
-            Hapus anggota
-          </button>
+          {canSuper && (
+            <button onClick={() => { setDel(true); setErr(''); }} disabled={busy}
+              className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 transition">
+              <Icon.trash width={16} height={16} />
+              Hapus anggota
+            </button>
+          )}
         </>
       )}
     </Modal>

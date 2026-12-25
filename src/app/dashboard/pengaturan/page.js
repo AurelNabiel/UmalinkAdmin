@@ -3,8 +3,19 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAsync, AsyncBlock } from '@/components/async';
+import { Tabs } from '@/components/Tabs';
+import AuditPage from '../audit/page';
 
-export default function PengaturanPage() {
+export default function PengaturanSection() {
+  return (
+    <Tabs tabs={[
+      { key: 'umum', label: 'Pengaturan', render: () => <PengaturanInner /> },
+      { key: 'audit', label: 'Audit Log', render: () => <AuditPage /> },
+    ]} />
+  );
+}
+
+function PengaturanInner() {
   const cur = useAsync(
     () => supabase.from('app_settings').select('admin_contact').maybeSingle(),
     [],

@@ -1,10 +1,20 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAsync, AsyncBlock } from '@/components/async';
 import { DIVISIONS, divisionLabel } from '@/lib/constants';
-import { downloadCSV, printReport, deriveColumns } from '@/lib/exportUtils';
+import { downloadCSV, downloadPDF, printReport, deriveColumns } from '@/lib/exportUtils';
+
+// Preset rentang (hari). 0 = semua.
+const DAY_RANGES = [[7, '7 hari'], [30, '30 hari'], [90, '90 hari'], [0, 'Semua']];
+function withinDays(row, days) {
+  if (!days) return true;
+  const raw = row.created_at || row.tanggal || row.date;
+  if (!raw) return true;
+  const cutoff = Date.now() - days * 86400000;
+  return new Date(raw).getTime() >= cutoff;
+}
 
 // Divisi nyata (tanpa "Umum") untuk filter transaksi kas.
 const REAL_DIVS = DIVISIONS.filter(([v]) => v);
@@ -61,49 +71,71 @@ export default function LaporanPage() {
 
 function TransaksiReport() {
   const [division, setDivision] = useState(REAL_DIVS[0]?.[0] || 'dance_cover');
+  const [days, setDays] = useState(30);
+  const transform = useCallback((rows) => rows.filter((r) => withinDays(r, days)), [days]);
+  const rangeLabel = DAY_RANGES.find(([d]) => d === days)?.[1] || 'Semua';
   return (
     <ReportSection
       title={`Transaksi Kas — ${divisionLabel(division)}`}
-      meta={`Divisi: ${divisionLabel(division)}`}
+      meta={`Divisi: ${divisionLabel(division)} · ${rangeLabel}`}
       fetcher={() =>
         supabase.rpc('cash_list_transactions', { p_division: division, p_limit: 1000 })}
       deps={[division]}
+      transform={transform}
       filename={`transaksi-kas-${division}`}
       toolbar={
-        <select className="input py-1.5 w-auto" value={division}
-          onChange={(e) => setDivision(e.target.value)}>
-          {REAL_DIVS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <>
+          <select className="input py-1.5 w-auto" value={days}
+            onChange={(e) => setDays(Number(e.target.value))}>
+            {DAY_RANGES.map(([d, l]) => <option key={d} value={d}>{l}</option>)}
+          </select>
+          <select className="input py-1.5 w-auto" value={division}
+            onChange={(e) => setDivision(e.target.value)}>
+            {REAL_DIVS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </>
       }
     />
   );
 }
 
 // Satu bagian laporan: memuat data, tampil tabel generik + tombol export.
-function ReportSection({ title, fetcher, deps = [], meta = '', filename, toolbar = null }) {
+function ReportSection({ title, fetcher, deps = [], meta = '', filename, toolbar = null, transform = null }) {
   const state = useAsync(fetcher, deps);
+  const rows = useMemo(() => {
+    const raw = state.data || [];
+    return transform ? transform(raw) : raw;
+  }, [state.data, transform]);
 
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         <h3 className="font-semibold">{title}</h3>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {toolbar}
-          <ExportButtons state={state} title={title} meta={meta} filename={filename} />
+          <ExportButtons rows={rows} title={title} meta={meta} filename={filename} />
         </div>
       </div>
       <AsyncBlock state={state}>
-        {(rows) => <GenericTable rows={rows} />}
+        {() => <GenericTable rows={rows} />}
       </AsyncBlock>
     </div>
   );
 }
 
-function ExportButtons({ state, title, meta, filename }) {
-  const rows = state.data || [];
+function ExportButtons({ rows, title, meta, filename }) {
   const cols = useMemo(() => visibleColumns(rows), [rows]);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const disabled = !rows.length;
   const base = filename || slug(title);
+
+  async function pdf() {
+    setPdfBusy(true);
+    try { await downloadPDF(title, rows, cols, meta); }
+    catch (e) { alert('Gagal membuat PDF: ' + (e.message || e)); }
+    finally { setPdfBusy(false); }
+  }
+
   return (
     <>
       <button
@@ -115,12 +147,20 @@ function ExportButtons({ state, title, meta, filename }) {
         Export CSV
       </button>
       <button
+        disabled={disabled || pdfBusy}
+        onClick={pdf}
+        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition
+          ${disabled || pdfBusy ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
+                     : 'bg-red-600 text-white hover:opacity-90'}`}>
+        {pdfBusy ? 'Membuat…' : 'Unduh PDF'}
+      </button>
+      <button
         disabled={disabled}
         onClick={() => printReport(title, rows, cols, meta)}
         className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition
           ${disabled ? 'border-slate-200 text-slate-300 cursor-not-allowed'
                      : 'border-brand text-brand hover:bg-brand/5'}`}>
-        Cetak / PDF
+        Cetak
       </button>
     </>
   );

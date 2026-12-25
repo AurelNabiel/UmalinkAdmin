@@ -4,40 +4,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Icon } from '@/components/Icons';
 
-// Navigasi admin dikelompokkan agar rapi.
+// Navigasi admin — 6 section (tiap halaman digabung jadi tab di dalamnya).
 const GROUPS = [
   [null, [
-    ['/dashboard', 'Ringkasan', 'grid'],
-    ['/dashboard/analitik', 'Analitik', 'star'],
-  ]],
-  ['Anggota', [
-    ['/dashboard/anggota', 'Anggota', 'users'],
-    ['/dashboard/bulk', 'Bulk Register', 'upload'],
-  ]],
-  ['Kegiatan', [
+    ['/dashboard', 'Beranda', 'grid'],
+    ['/dashboard/anggota', 'Anggota', 'users'],      // superadmin-only (lihat SUPER_ONLY)
     ['/dashboard/kegiatan', 'Kegiatan', 'calendar'],
-    ['/dashboard/izin', 'Izin', 'clock'],
-    ['/dashboard/rsvp', 'RSVP', 'users'],
-  ]],
-  ['Tugas & Poin', [
-    ['/dashboard/tugas', 'Tugas', 'check'],
-    ['/dashboard/poin', 'Poin & Sertifikat', 'star'],
-    ['/dashboard/merch', 'Merch', 'gift'],
-    ['/dashboard/penukaran', 'Penukaran', 'swap'],
-  ]],
-  ['Komunitas', [
-    ['/dashboard/pengumuman', 'Pengumuman', 'list'],
-    ['/dashboard/galeri', 'Galeri', 'grid'],
-    ['/dashboard/komentar', 'Komentar', 'list'],
-  ]],
-  ['Keuangan', [
-    ['/dashboard/kas', 'Uang Kas', 'wallet'],
-    ['/dashboard/laporan', 'Laporan & Export', 'upload'],
-  ]],
-  ['Sistem', [
-    ['/dashboard/carousel', 'Carousel', 'grid'],
-    ['/dashboard/pengaturan', 'Pengaturan', 'swap'],
-    ['/dashboard/audit', 'Audit Log', 'clock'],
+    ['/dashboard/tugas', 'Tugas & Poin', 'check'],
+    ['/dashboard/komunitas', 'Komunitas', 'list'],
+    ['/dashboard/kas', 'Kas', 'wallet'],
   ]],
 ];
 
@@ -51,14 +26,32 @@ const MEMBER_GROUPS = [
   ]],
 ];
 
-export default function Sidebar({ open, onClose, onLogout, canAdmin = true, isTreasurer = false }) {
+// Menu pengurus terbatas untuk petugas (bukan admin): verifikasi & persetujuan.
+const STAFF_GROUPS = [
+  ['Pengurus', [
+    ['/dashboard/kegiatan', 'Kehadiran', 'calendar'],
+    ['/dashboard/stasiun', 'Stasiun Absensi', 'grid'],
+    ['/dashboard/izin', 'Persetujuan Izin', 'clock'],
+    ['/dashboard/rsvp', 'RSVP', 'users'],
+    ['/dashboard/review', 'Review Tugas', 'check'],
+  ]],
+];
+
+// Menu yang hanya untuk superadmin.
+const SUPER_ONLY = new Set(['/dashboard/pengaturan', '/dashboard/audit', '/dashboard/anggota', '/dashboard/bulk']);
+
+export default function Sidebar({ open, onClose, onLogout, canAdmin = true, canStaff = false, canSuper = false, isTreasurer = false }) {
   const path = usePathname();
 
   let groups;
   if (canAdmin) {
-    groups = GROUPS;
+    // Admin biasa tidak melihat menu superadmin-only.
+    groups = GROUPS
+      .map(([label, items]) => [label, items.filter(([href]) => canSuper || !SUPER_ONLY.has(href))])
+      .filter(([, items]) => items.length > 0);
   } else {
     groups = JSON.parse(JSON.stringify(MEMBER_GROUPS));
+    if (canStaff) groups.push(...JSON.parse(JSON.stringify(STAFF_GROUPS)));
     if (isTreasurer) groups.push(['Keuangan', [['/dashboard/kas', 'Uang Kas', 'wallet']]]);
   }
 
@@ -100,13 +93,13 @@ export default function Sidebar({ open, onClose, onLogout, canAdmin = true, isTr
                     onClick={onClose}
                     className={`group relative flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all
                       ${active
-                        ? 'text-white shadow-md shadow-brand/30'
+                        ? 'bg-brand text-white font-semibold shadow-md shadow-brand/30'
                         : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}
                     style={active ? { backgroundImage: 'linear-gradient(135deg,#5B5FEF,#4A4FE6)' } : undefined}
                   >
-                    {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-white/70" />}
-                    {I && <I width={18} height={18} />}
-                    {text}
+                    {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-white/80" />}
+                    {I && <I width={18} height={18} className="shrink-0" />}
+                    <span>{text}</span>
                   </Link>
                 );
               })}
@@ -114,11 +107,25 @@ export default function Sidebar({ open, onClose, onLogout, canAdmin = true, isTr
           ))}
         </nav>
 
-        <button onClick={onLogout}
-          className="m-3 shrink-0 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition">
-          <Icon.logout width={18} height={18} />
-          Keluar
-        </button>
+        <div className="shrink-0 p-3 pt-0 border-t border-slate-200/70 space-y-1 mt-1">
+          {canSuper && (() => {
+            const active = path === '/dashboard/pengaturan' || path.startsWith('/dashboard/pengaturan/');
+            return (
+              <Link href="/dashboard/pengaturan" onClick={onClose}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition
+                  ${active ? 'bg-brand text-white font-semibold' : 'text-slate-600 hover:bg-slate-100/80'}`}
+                style={active ? { backgroundImage: 'linear-gradient(135deg,#5B5FEF,#4A4FE6)' } : undefined}>
+                <Icon.swap width={18} height={18} className="shrink-0" />
+                <span>Pengaturan</span>
+              </Link>
+            );
+          })()}
+          <button onClick={onLogout}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition">
+            <Icon.logout width={18} height={18} />
+            Keluar
+          </button>
+        </div>
       </aside>
     </>
   );

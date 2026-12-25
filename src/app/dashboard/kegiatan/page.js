@@ -10,9 +10,31 @@ import RosterModal from '@/components/RosterModal';
 import ActivityDetailModal from '@/components/ActivityDetailModal';
 import CalendarMini, { dateKey } from '@/components/CalendarMini';
 import Select from '@/components/Select';
+import Link from 'next/link';
+import { useMe } from '@/lib/me';
+import { Tabs } from '@/components/Tabs';
+import IzinPage from '../izin/page';
+import RsvpPage from '../rsvp/page';
+
+export default function KegiatanSection() {
+  return (
+    <Tabs tabs={[
+      { key: 'daftar', label: 'Daftar', render: () => <KegiatanDaftar /> },
+      { key: 'izin', label: 'Izin', render: () => <IzinPage /> },
+      { key: 'rsvp', label: 'RSVP', render: () => <RsvpPage /> },
+    ]} />
+  );
+}
 
 const BG = ['#EEF2FF', '#FFF4E6', '#E8F8EF', '#FDE8F0', '#F0EBFF', '#FEF9E7'];
 const PAL = ['#5B5FEF', '#F97316', '#22C55E', '#EC4899', '#8B5CF6', '#EAB308'];
+
+function fmtTgl(s) {
+  if (!s) return '';
+  return new Date(s).toLocaleString('id-ID', {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}
 
 function dayInfo(a) {
   const now = new Date(), start = new Date(a.start_time), end = a.end_time ? new Date(a.end_time) : start;
@@ -21,7 +43,9 @@ function dayInfo(a) {
   return 'Selesai';
 }
 
-export default function KegiatanPage() {
+function KegiatanDaftar() {
+  const meCtx = useMe();
+  const canAdmin = meCtx?.canAdmin === true; // petugas: hanya verifikasi kehadiran
   const [list, setList] = useState(null);
   const [hadir, setHadir] = useState({});
   const [totalMembers, setTotalMembers] = useState(0);
@@ -89,10 +113,16 @@ export default function KegiatanPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <h2 className="text-xl font-bold">Kegiatan</h2>
         <input className="input max-w-xs" placeholder="Cari kegiatan…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button onClick={() => setShowForm((s) => !s)} className="btn-brand py-2 ml-auto">{showForm ? 'Tutup' : '+ Kegiatan Baru'}</button>
+        <Link href="/dashboard/stasiun"
+          className="ml-auto inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border border-brand text-brand hover:bg-brand/5 transition">
+          <Icon.grid width={16} height={16} /> Buka Stasiun Absensi
+        </Link>
+        {canAdmin && (
+          <button onClick={() => setShowForm((s) => !s)} className="btn-brand py-2">{showForm ? 'Tutup' : '+ Kegiatan Baru'}</button>
+        )}
       </div>
 
-      {showForm && (
+      {canAdmin && showForm && (
         <div className="card p-5">
           <div className="grid md:grid-cols-2 gap-3">
             <input className="input" placeholder="Judul" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
@@ -127,7 +157,8 @@ export default function KegiatanPage() {
                     <span className="text-xs text-slate-500">{dayInfo(a)}</span>
                   </div>
                   <div className="font-bold text-lg mt-3">{a.title}</div>
-                  <div className="text-sm text-slate-500 mt-1 line-clamp-2">{a.description || 'Tidak ada deskripsi'}</div>
+                  <div className="text-xs font-medium text-slate-500 mt-1">{fmtTgl(a.start_time)}</div>
+                  {a.description && <div className="text-sm text-slate-500 mt-1 line-clamp-2">{a.description}</div>}
                   <div className="text-xs text-slate-400 mt-3">Ketuk untuk detail & absen</div>
                 </button>
               ))}
@@ -146,7 +177,7 @@ export default function KegiatanPage() {
           onClose={() => setDetail(null)}
           onAbsen={() => { setRoster(detail); setDetail(null); }}
           onQr={() => { setQr(detail); setDetail(null); }}
-          onDelete={() => del(detail.id)} />
+          onDelete={canAdmin ? () => del(detail.id) : undefined} />
       )}
       {qr && <ActivityQrModal activityId={qr.id} title={qr.title} onClose={() => setQr(null)} />}
       {roster && <RosterModal activityId={roster.id} title={roster.title} onClose={() => setRoster(null)} />}

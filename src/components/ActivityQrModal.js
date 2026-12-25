@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { supabase } from '@/lib/supabaseClient';
 
@@ -10,7 +11,9 @@ export default function ActivityQrModal({ activityId, title, onClose }) {
   const [img, setImg] = useState('');
   const [err, setErr] = useState('');
   const [count, setCount] = useState(60);
+  const [mounted, setMounted] = useState(false);
   const timer = useRef(null);
+  useEffect(() => { setMounted(true); }, []);
 
   async function refresh() {
     try {
@@ -31,9 +34,11 @@ export default function ActivityQrModal({ activityId, title, onClose }) {
     return () => clearInterval(timer.current);
   }, [activityId]); // eslint-disable-line
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-soft w-full max-w-sm p-6 text-center animate-fade-up" onClick={(e) => e.stopPropagation()}>
+  if (!mounted) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-black/50 overflow-y-auto p-4" onClick={onClose}>
+      <div className="min-h-full flex items-start sm:items-center justify-center">
+      <div className="bg-white rounded-2xl shadow-soft w-full max-w-sm p-6 text-center animate-fade-up my-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <h3 className="font-bold text-lg text-left">{title}</h3>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
@@ -47,6 +52,8 @@ export default function ActivityQrModal({ activityId, title, onClose }) {
         <div className="text-sm text-brand font-semibold mt-3">Berganti dalam {count} detik</div>
         <button onClick={refresh} className="btn-ghost w-full mt-3">Perbarui sekarang</button>
       </div>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

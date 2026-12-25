@@ -3,11 +3,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
-import { Spinner } from '@/components/ui';
+import { Spinner, Pagination } from '@/components/ui';
 import { Icon } from '@/components/Icons';
 import { DIVISIONS, PRIOS, fmtDate } from '@/lib/constants';
 import Select from '@/components/Select';
 import CalendarMini, { dateKey } from '@/components/CalendarMini';
+import { Tabs } from '@/components/Tabs';
+import PoinPage from '../poin/page';
+import MerchPage from '../merch/page';
+import PenukaranPage from '../penukaran/page';
+
+export default function TugasPoinSection() {
+  return (
+    <Tabs tabs={[
+      { key: 'tugas', label: 'Tugas', render: () => <TugasKelola /> },
+      { key: 'poin', label: 'Poin & Sertifikat', render: () => <PoinPage /> },
+      { key: 'merch', label: 'Merch', render: () => <MerchPage /> },
+      { key: 'penukaran', label: 'Penukaran', render: () => <PenukaranPage /> },
+    ]} />
+  );
+}
 
 const PRIO = {
   low: { label: 'Rendah', bg: '#E8F8EF', bar: '#22C55E', text: '#15803D' },
@@ -15,7 +30,7 @@ const PRIO = {
   high: { label: 'Tinggi', bg: '#FDE8F0', bar: '#EF4444', text: '#BE185D' },
 };
 
-export default function TugasPage() {
+function TugasKelola() {
   const router = useRouter();
   const [list, setList] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -60,6 +75,13 @@ export default function TugasPage() {
     return true;
   }), [list, q, selDate]);
 
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(shown.length / pageSize));
+  useEffect(() => { setPage(1); }, [q, selDate]);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  const paged = useMemo(() => shown.slice((page - 1) * pageSize, page * pageSize), [shown, page]);
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3 flex-wrap">
@@ -92,7 +114,7 @@ export default function TugasPage() {
             <div className="card p-8 text-center text-slate-400">{selDate ? 'Tidak ada tugas dengan deadline tanggal ini.' : 'Belum ada tugas.'}</div>
           ) : (
             <div className="grid sm:grid-cols-2 gap-5">
-              {shown.map((t) => {
+              {paged.map((t) => {
                 const p = PRIO[t.priority] || PRIO.medium;
                 const overdue = t.deadline && new Date(t.deadline) < new Date();
                 const pct = t.assignee_count > 0 ? Math.round((t.submitted_count / t.assignee_count) * 100) : 0;
@@ -124,6 +146,9 @@ export default function TugasPage() {
                 );
               })}
             </div>
+          )}
+          {shown.length > pageSize && (
+            <Pagination page={page} pageCount={pageCount} onPage={setPage} className="mt-5" />
           )}
         </div>
 

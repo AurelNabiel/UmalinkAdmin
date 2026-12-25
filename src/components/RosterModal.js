@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { Spinner } from '@/components/ui';
 
@@ -12,6 +13,8 @@ export default function RosterModal({ activityId, title, onClose }) {
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
 
   const load = useCallback(async () => {
     const { data } = await supabase.rpc('activity_roster', { p_activity_id: activityId });
@@ -37,7 +40,8 @@ export default function RosterModal({ activityId, title, onClose }) {
 
   const shown = (rows || []).filter((r) => (r.full_name || '').toLowerCase().includes(q.toLowerCase()));
 
-  return (
+  if (!mounted) return null;
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-soft w-full max-w-lg max-h-[85vh] flex flex-col animate-fade-up" onClick={(e) => e.stopPropagation()}>
         <div className="p-5 border-b border-slate-100">
@@ -80,6 +84,7 @@ export default function RosterModal({ activityId, title, onClose }) {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
