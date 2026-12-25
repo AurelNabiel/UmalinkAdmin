@@ -1,108 +1,96 @@
 'use client';
 
-import { motion } from 'framer-motion';
-
 /**
- * Loading screen ber-animasi (Framer Motion) dengan identitas Umalink.
- * - Logo "app icon" muncul dengan spring + float halus
+ * Loading screen ber-animasi (CSS murni, tanpa dependency) dengan identitas Umalink.
+ * - Logo "app icon" muncul (pop-in) + float halus
  * - Ring gradien berputar + titik mengorbit
  * - Wordmark UMALINK & progress bar indeterminate
  */
 export default function LoadingScreen({ tagline = 'Memuat halaman…' }) {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.35 } }}
-      transition={{ duration: 0.25 }}
-      className="fixed inset-0 z-[60] grid place-items-center overflow-hidden"
+    <div
+      className="ul-load fixed inset-0 z-[60] grid place-items-center overflow-hidden"
       style={{ background: 'linear-gradient(135deg,#17A2E0 0%,#2E5BC8 55%,#243CA0 100%)' }}
     >
       {/* blob dekoratif */}
-      <motion.div
-        className="absolute rounded-full bg-white/10 blur-2xl"
-        style={{ width: 340, height: 340, top: '-12%', right: '-8%' }}
-        animate={{ scale: [1, 1.15, 1], opacity: [0.5, 0.8, 0.5] }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="absolute rounded-full bg-cyan-300/15 blur-2xl"
-        style={{ width: 300, height: 300, bottom: '-10%', left: '-10%' }}
-        animate={{ scale: [1, 1.2, 1], opacity: [0.4, 0.7, 0.4] }}
-        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
-      />
+      <div className="ul-blob absolute rounded-full bg-white/10 blur-2xl"
+        style={{ width: 340, height: 340, top: '-12%', right: '-8%' }} />
+      <div className="ul-blob ul-blob2 absolute rounded-full bg-cyan-300/15 blur-2xl"
+        style={{ width: 300, height: 300, bottom: '-10%', left: '-10%' }} />
 
       <div className="relative flex flex-col items-center">
         {/* Logo + ring + orbit */}
         <div className="relative grid place-items-center" style={{ width: 200, height: 200 }}>
           {/* ring gradien berputar */}
-          <motion.div
-            className="absolute rounded-full"
+          <div className="ul-spin absolute rounded-full"
             style={{
               width: 184, height: 184,
               background: 'conic-gradient(from 0deg,#ffffff00,#ffffff,#7ee8ff,#ffffff00 65%)',
               WebkitMask: 'radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px))',
               mask: 'radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px))',
-            }}
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2.6, repeat: Infinity, ease: 'linear' }}
-          />
+            }} />
           {/* titik mengorbit */}
-          <motion.div
-            className="absolute"
-            style={{ width: 184, height: 184 }}
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2.6, repeat: Infinity, ease: 'linear' }}
-          >
+          <div className="ul-spin absolute" style={{ width: 184, height: 184 }}>
             <span className="absolute left-1/2 -top-1 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-[0_0_12px_rgba(255,255,255,0.9)]" />
-          </motion.div>
+          </div>
 
           {/* Logo */}
-          <motion.div
-            initial={{ scale: 0.6, opacity: 0, rotate: -8 }}
-            animate={{ scale: 1, opacity: 1, rotate: 0 }}
-            transition={{ type: 'spring', stiffness: 180, damping: 14, delay: 0.1 }}
-          >
-            <motion.img
+          <div className="ul-pop">
+            <img
               src="/umalink-logo.png"
               alt="Umalink"
               width={128}
               height={128}
-              className="rounded-[28px] shadow-2xl"
+              className="ul-float rounded-[28px] shadow-2xl"
               style={{ display: 'block' }}
-              animate={{ y: [0, -8, 0] }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
             />
-          </motion.div>
+          </div>
         </div>
 
         {/* Wordmark */}
-        <motion.div
-          initial={{ opacity: 0, y: 10, letterSpacing: '0.5em' }}
-          animate={{ opacity: 1, y: 0, letterSpacing: '0.35em' }}
-          transition={{ delay: 0.35, duration: 0.6 }}
-          className="mt-7 text-white font-extrabold text-2xl pl-[0.35em]"
-        >
-          UMALINK
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6, duration: 0.5 }}
-          className="mt-1.5 text-white/70 text-sm"
-        >
-          {tagline}
-        </motion.div>
+        <div className="ul-word mt-7 text-white font-extrabold text-2xl pl-[0.35em]">UMALINK</div>
+        <div className="ul-sub mt-1.5 text-white/70 text-sm">{tagline}</div>
 
         {/* Progress indeterminate */}
         <div className="mt-6 h-1 w-48 rounded-full bg-white/20 overflow-hidden">
-          <motion.div
-            className="h-full w-1/3 rounded-full bg-white"
-            animate={{ x: ['-120%', '320%'] }}
-            transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
-          />
+          <div className="ul-bar h-full w-1/3 rounded-full bg-white" />
         </div>
       </div>
-    </motion.div>
+
+      <style jsx>{`
+        .ul-load { animation: ul-fade 0.25s ease-out both; }
+        .ul-blob { animation: ul-blob 6s ease-in-out infinite; }
+        .ul-blob2 { animation-duration: 7s; animation-delay: 0.6s; }
+        .ul-spin { animation: ul-spin 2.6s linear infinite; }
+        .ul-float { animation: ul-float 2.4s ease-in-out infinite; }
+        .ul-pop { animation: ul-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both; }
+        .ul-word { animation: ul-word 0.6s ease-out 0.35s both; letter-spacing: 0.35em; }
+        .ul-sub { animation: ul-fade 0.5s ease-out 0.6s both; }
+        .ul-bar { animation: ul-bar 1.1s ease-in-out infinite; }
+
+        @keyframes ul-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes ul-blob {
+          0%, 100% { transform: scale(1); opacity: 0.5; }
+          50% { transform: scale(1.15); opacity: 0.8; }
+        }
+        @keyframes ul-spin { to { transform: rotate(360deg); } }
+        @keyframes ul-float {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-8px); }
+        }
+        @keyframes ul-pop {
+          from { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+          to { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        @keyframes ul-word {
+          from { opacity: 0; transform: translateY(10px); letter-spacing: 0.5em; }
+          to { opacity: 1; transform: translateY(0); letter-spacing: 0.35em; }
+        }
+        @keyframes ul-bar {
+          0% { transform: translateX(-120%); }
+          100% { transform: translateX(320%); }
+        }
+      `}</style>
+    </div>
   );
 }
