@@ -22,6 +22,7 @@ const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
 export default function AnalitikPage() {
   const [range, setRange] = useState('6');
+  const [div, setDiv] = useState(''); // '' = semua divisi (keseluruhan)
 
   const state = useAsync(async () => {
     const [ac, att, pr, co, cds, po] = await Promise.all([
@@ -64,13 +65,13 @@ export default function AnalitikPage() {
           <div className="h-72 rounded-2xl bg-slate-100 animate-pulse" />
         </div>
       }>
-        {(d) => <Dashboard d={d} range={range} />}
+        {(d) => <Dashboard d={d} range={range} div={div} setDiv={setDiv} />}
       </AsyncBlock>
     </div>
   );
 }
 
-function Dashboard({ d, range }) {
+function Dashboard({ d, range, div = '', setDiv }) {
   const cutoff = useMemo(() => {
     if (range === 'all') return null;
     const c = new Date();
@@ -79,13 +80,24 @@ function Dashboard({ d, range }) {
     return c;
   }, [range]);
 
+  // Daftar divisi (dari kegiatan, profil, & kas) untuk pemilih per-divisi.
+  const divisions = useMemo(() => {
+    const s = new Set();
+    d.activities.forEach((a) => s.add(a.division || ''));
+    d.profiles.forEach((p) => s.add(p.division || ''));
+    (d.cashDiv || []).forEach((r) => s.add(r.division || ''));
+    return [...s].filter((x) => x !== '').sort();
+  }, [d]);
+
   const actTime = useMemo(
     () => Object.fromEntries(d.activities.map((a) => [a.id, a.start_time])),
     [d.activities],
   );
   const actInRange = useMemo(
-    () => d.activities.filter((a) => !cutoff || new Date(a.start_time) >= cutoff),
-    [d.activities, cutoff],
+    () => d.activities.filter((a) =>
+      (!cutoff || new Date(a.start_time) >= cutoff) &&
+      (!div || (a.division || '') === div)),
+    [d.activities, cutoff, div],
   );
   const actIds = useMemo(() => new Set(actInRange.map((a) => a.id)), [actInRange]);
   const attInRange = useMemo(
@@ -93,11 +105,19 @@ function Dashboard({ d, range }) {
     [d.atts, actIds],
   );
 
-  // KPI (dalam rentang)
+  // KPI (dalam rentang, ikut divisi terpilih)
   const hadir = attInRange.filter((r) => r.status === 'hadir').length;
   const rate = attInRange.length ? Math.round((hadir / attInRange.length) * 100) : 0;
-  const members = d.profiles.length;
-  const saldo = d.cash ? Number(d.cash.saldo || 0) : 0;
+  const members = useMemo(
+    () => (div ? d.profiles.filter((p) => (p.division || '') === div).length : d.profiles.length),
+    [div, d.profiles],
+  );
+  // Saldo: keseluruhan dari cash_overview, per-divisi dari cash_division_summary.
+  const saldo = useMemo(() => {
+    if (!div) return d.cash ? Number(d.cash.saldo || 0) : 0;
+    const row = (d.cashDiv || []).find((r) => (r.division || '') === div);
+    return row ? Number(row.saldo ?? row.total ?? row.balance ?? 0) : 0;
+  }, [div, d.cash, d.cashDiv]);
 
   // Tren bulanan
   const trend = useMemo(() => {
@@ -154,8 +174,61 @@ function Dashboard({ d, range }) {
 
   const rupiah = (v) => fmtIDR(Number(v) || 0);
 
+  // --- Audit uang kas (format Rupiah) ---
+  // Kolom uang dideteksi dari nama field numerik pada hasil cash_division_summary.
+  const MONEY_RE = /saldo|masuk|keluar|pemasukan|pengeluaran|tagihan|lunas|iuran|nominal|total|kas|balance/i;
+  const cashCols = useMemo(() => {
+    const rows = d.cashDiv || [];
+    if (!rows.length) return [];
+    return Object.keys(rows[0]).filter(
+      (k) => k !== 'division' && typeof rows[0][k] === 'number' && MONEY_RE.test(k),
+    );
+  }, [d.cashDiv]);
+
+  const auditRows = useMemo(() => {
+    const rows = d.cashDiv || [];
+    return div ? rows.filter((r) => (r.division || '') === div) : rows;
+  }, [d.cashDiv, div]);
+
+  const auditTotals = useMemo(() => {
+    const t = {};
+    cashCols.forEach((k) => { t[k] = auditRows.reduce((s, r) => s + (Number(r[k]) || 0), 0); });
+    return t;
+  }, [auditRows, cashCols]);
+
+  const COL_DESC = {
+    saldo: 'Saldo akhir kas divisi = total pemasukan dikurangi pengeluaran.',
+    balance: 'Saldo akhir kas divisi.',
+    masuk: 'Total uang masuk (pemasukan) kas divisi.',
+    pemasukan: 'Total uang masuk (pemasukan) kas divisi.',
+    keluar: 'Total uang keluar (pengeluaran) kas divisi.',
+    pengeluaran: 'Total uang keluar (pengeluaran) kas divisi.',
+    tagihan_belum: 'Nilai iuran yang belum dibayar anggota.',
+    tagihan: 'Nilai iuran/tagihan kas.',
+    lunas: 'Nilai iuran yang sudah dibayar.',
+    total_lunas: 'Total iuran yang sudah dibayar.',
+    iuran: 'Nilai iuran kas.',
+  };
+  const prettyCol = (k) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
   return (
     <div className="space-y-5">
+      {/* Pemilih divisi: keseluruhan + per divisi */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs font-semibold text-slate-400 mr-1">Tampilan:</span>
+        <button onClick={() => setDiv && setDiv('')}
+          className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition
+            ${!div ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+          Semua divisi
+        </button>
+        {divisions.map((c) => (
+          <button key={c} onClick={() => setDiv && setDiv(c)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition
+              ${div === c ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+            {divisionLabel(c)}
+          </button>
+        ))}
+      </div>
       {/* KPI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Total Anggota" value={members} icon={Icon.users} from="#5B5FEF" to="#7C4DFF" />
@@ -273,6 +346,75 @@ function Dashboard({ d, range }) {
           )}
         </Section>
       </div>
+
+      {/* Audit uang kas (Rupiah) */}
+      <Section title={`Audit Uang Kas (Rupiah)${div ? ` — ${divisionLabel(div)}` : ' — Semua Divisi'}`}>
+        {auditRows.length === 0 || cashCols.length === 0 ? <Empty /> : (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Rincian kas dalam Rupiah (Rp). Pilih “Semua divisi” untuk rekap keseluruhan, atau pilih
+              satu divisi untuk melihat kasnya saja. Data mengikuti hak akses: superadmin melihat semua
+              divisi, sedangkan bendahara hanya divisinya sendiri.
+            </p>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-slate-400 border-b border-slate-200">
+                    <th className="py-2 pr-3 font-semibold">Divisi</th>
+                    {cashCols.map((k) => (
+                      <th key={k} className="py-2 px-3 font-semibold text-right whitespace-nowrap">{prettyCol(k)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditRows.map((r, i) => (
+                    <tr key={(r.division || '') + i} className="border-b border-slate-100">
+                      <td className="py-2 pr-3 font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ background: DIV_COLOR[r.division || ''] || '#5B5FEF' }} />
+                          {divisionLabel(r.division)}
+                        </span>
+                      </td>
+                      {cashCols.map((k) => (
+                        <td key={k} className="py-2 px-3 text-right tabular-nums whitespace-nowrap">{rupiah(r[k])}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+                {auditRows.length > 1 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-200 font-bold">
+                      <td className="py-2 pr-3">Total</td>
+                      {cashCols.map((k) => (
+                        <td key={k} className="py-2 px-3 text-right tabular-nums whitespace-nowrap">{rupiah(auditTotals[k])}</td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+
+            {/* Penjelasan tiap kolom */}
+            <div className="rounded-xl bg-slate-50 p-4">
+              <div className="text-xs font-semibold text-slate-500 mb-2">Penjelasan kolom</div>
+              <ul className="space-y-1.5 text-sm text-slate-600">
+                {cashCols.map((k) => (
+                  <li key={k} className="flex gap-2">
+                    <span className="font-semibold text-slate-700 shrink-0">{prettyCol(k)}:</span>
+                    <span>{COL_DESC[k] || 'Nilai dalam Rupiah.'}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-400 mt-3">
+                Catatan: nilai saldo negatif berarti pengeluaran melebihi pemasukan. Semua angka
+                mengacu pada data kas terkini di sistem (RPC <code>cash_division_summary</code>).
+              </p>
+            </div>
+          </div>
+        )}
+      </Section>
 
       {/* Peringkat poin */}
       <Section title="Peringkat Poin (Top 10)">

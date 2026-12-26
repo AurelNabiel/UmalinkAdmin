@@ -534,7 +534,7 @@ function renderDoc(c, org, tpl, sig) {
    TAB: TEMPLATE & TANDA TANGAN
    ============================================================ */
 const KIND_LABEL = { surat_keaktifan: 'Surat Keaktifan', sertifikat: 'Sertifikat' };
-const SAMPLE_CLAIM = (kind) => ({ full_name: 'Nama Anda', nim: 'NIM Anda', division: '', points_at_claim: 120, kind });
+const SAMPLE_CLAIM = (kind) => ({ full_name: 'Nama Anda', nim: 'NIM Anda  ', division: '', points_at_claim: 120, kind });
 const SAMPLE_SURAT_HTML = `{{kop}}
 <h2 style="text-align:center;text-transform:uppercase;text-decoration:underline;margin:0">Surat Keterangan Keaktifan Anggota</h2>
 <div style="text-align:center;margin:3px 0 20px">Nomor: ...../SK-UMADO/2026</div>
